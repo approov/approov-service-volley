@@ -103,12 +103,41 @@ public class ApproovDefaultMessageSigning implements ApproovServiceMutator {
     // which such a request is logged at debug level
     private static final AtomicBoolean unparsedUrlLogged = new AtomicBoolean();
 
+    // true once a request left unsigned because it cannot be read, because its signature parameters cannot be
+    // built, because no algorithm can be used, or because signing fails has been logged as an error, after which
+    // such a request is logged at debug level
+    private static final AtomicBoolean unreadableRequestLogged = new AtomicBoolean();
+    private static final AtomicBoolean parametersFailedLogged = new AtomicBoolean();
+    private static final AtomicBoolean noAlgorithmLogged = new AtomicBoolean();
+    private static final AtomicBoolean signingFailedLogged = new AtomicBoolean();
+
     // clears the once per process flags of the missing signature logs
     static void resetMissingSignatureLogsForTesting() {
         installMissingLogged.set(false);
         accountMissingLogged.set(false);
         unsignedLogged.set(false);
         unparsedUrlLogged.set(false);
+        unreadableRequestLogged.set(false);
+        parametersFailedLogged.set(false);
+        noAlgorithmLogged.set(false);
+        signingFailedLogged.set(false);
+    }
+
+    /**
+     * Logs a request that is sent unsigned as an error the first time for the reason, and at debug level after
+     * that.
+     *
+     * @param logged the once per process flag for the reason
+     * @param line the line to log
+     * @param throwable the failure to log with the error, or null
+     */
+    private static void logUnsigned(AtomicBoolean logged, String line, Throwable throwable) {
+        if (!logged.compareAndSet(false, true))
+            ApproovLog.d(TAG, line);
+        else if (throwable != null)
+            ApproovLog.e(TAG, line, throwable);
+        else
+            ApproovLog.e(TAG, line);
     }
 
     // the mutator whose decisions the signer makes, or null for the interface default decisions
@@ -420,7 +449,8 @@ public class ApproovDefaultMessageSigning implements ApproovServiceMutator {
             provider = new VolleyComponentProvider(request, headers);
         } catch (RuntimeException e) {
             // Fail-open: a request whose parts cannot be read is sent unsigned
-            ApproovLog.e(TAG, "Message signing: failed to read the request, proceeding unsigned: " + e);
+            logUnsigned(unreadableRequestLogged,
+                    "Message signing: failed to read the request, proceeding unsigned: " + e, null);
             Map<String, String> unsigned = new LinkedHashMap<>(headers);
             removeSignatureHeaders(unsigned);
             return unsigned;
@@ -451,7 +481,8 @@ public class ApproovDefaultMessageSigning implements ApproovServiceMutator {
         } catch (RequiredBodyDigestException e) {
             throw new ApproovException(e.getMessage(), e);
         } catch (RuntimeException e) {
-            ApproovLog.e(TAG, "Message signing: failed to build signature parameters, proceeding unsigned: " + e);
+            logUnsigned(parametersFailedLogged,
+                    "Message signing: failed to build signature parameters, proceeding unsigned: " + e, null);
             removeSignatureHeaders(originalHeaders);
             return originalHeaders;
         }
@@ -477,12 +508,14 @@ public class ApproovDefaultMessageSigning implements ApproovServiceMutator {
                     // a factory with no algorithm enabled throws IllegalStateException here
                     algs = (factory != null) ? factory.getAlgs() : Collections.singletonList(ALG_ES256);
                 } catch (RuntimeException e) {
-                    ApproovLog.e(TAG, "Message signing: no usable algorithm, proceeding unsigned: " + e);
+                    logUnsigned(noAlgorithmLogged, "Message signing: no usable algorithm, proceeding unsigned: " + e,
+                            null);
                     removeSignatureHeaders(originalHeaders);
                     return originalHeaders;
                 }
                 if (algs == null || algs.isEmpty()) {
-                    ApproovLog.e(TAG, "Message signing: no usable algorithm, proceeding unsigned: empty algorithm list");
+                    logUnsigned(noAlgorithmLogged,
+                            "Message signing: no usable algorithm, proceeding unsigned: empty algorithm list", null);
                     removeSignatureHeaders(originalHeaders);
                     return originalHeaders;
                 }
@@ -578,7 +611,7 @@ public class ApproovDefaultMessageSigning implements ApproovServiceMutator {
             // Fail-open: any other signing failure (signature-base component missing, URL that cannot be
             // read, serialization, etc.) is logged and the request proceeds unsigned. ApproovException is
             // checked and is NOT caught here, so the unsupported-algorithm fail-closed path propagates.
-            ApproovLog.e(TAG, "Message signing failed - proceeding unsigned: " + e, e);
+            logUnsigned(signingFailedLogged, "Message signing: signing failed, proceeding unsigned: " + e, e);
             removeSignatureHeaders(originalHeaders);
             return originalHeaders;
         }

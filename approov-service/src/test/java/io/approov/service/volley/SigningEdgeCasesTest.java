@@ -52,8 +52,8 @@ import io.approov.util.volley.sig.SignatureParameters;
  * {@code ?}, or {@code ?} alone when the URL has none (RFC 9421 section 2.2.7). The only exceptions from
  * building the signature parameters that abort a request are a body digest configured as required that cannot be
  * generated, reported as an ApproovException whose cause is a RequiredBodyDigestException, and an unsupported
- * algorithm; any other exception, from a custom factory included, sends the request unsigned and logs an error,
- * as the backend is the enforcement point.
+ * algorithm; any other exception, from a custom factory included, sends the request unsigned and logs an error
+ * once per process, as the backend is the enforcement point.
  */
 @RunWith(RobolectricTestRunner.class)
 @Config(manifest = Config.NONE)
@@ -66,6 +66,7 @@ public class SigningEdgeCasesTest {
         approov = Mockito.mockStatic(Approov.class);
         ApproovTestSupport.initializeApproovService(approov);
         MessageSigningSupport.sdkSignsWithBoth(approov);
+        ApproovDefaultMessageSigning.resetMissingSignatureLogsForTesting();
         ShadowLog.reset();
     }
 
@@ -74,6 +75,7 @@ public class SigningEdgeCasesTest {
         approov.close();
         ApproovService.reset();
         ApproovTestSupport.resetApproovServiceState();
+        ApproovDefaultMessageSigning.resetMissingSignatureLogsForTesting();
         ShadowLog.reset();
     }
 
@@ -166,6 +168,8 @@ public class SigningEdgeCasesTest {
                             throw failure;
                         }
                     };
+            // an unsigned request is logged as an error once per process, so each failure starts afresh
+            ApproovDefaultMessageSigning.resetMissingSignatureLogsForTesting();
             ShadowLog.reset();
             Map<String, String> headers = sign(new ApproovDefaultMessageSigning().setDefaultFactory(factory),
                     ApproovTestSupport.request("https://api.example.com/data"));
@@ -183,6 +187,7 @@ public class SigningEdgeCasesTest {
                 throw new IllegalStateException("subclass failure");
             }
         }.setDefaultFactory(ApproovDefaultMessageSigning.generateDefaultSignatureParametersFactory());
+        ApproovDefaultMessageSigning.resetMissingSignatureLogsForTesting();
         ShadowLog.reset();
         Map<String, String> headers = sign(subclass, ApproovTestSupport.request("https://api.example.com/data"));
         assertNull(headers.get("Signature"));

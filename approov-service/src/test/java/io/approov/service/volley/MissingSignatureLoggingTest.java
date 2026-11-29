@@ -26,6 +26,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import io.approov.util.volley.sig.SignatureParameters;
+
 /**
  * A signature that cannot be produced is logged once per process at a visible level, and at debug level after
  * that, for each kind. The request is signed with the other signature, or goes unsigned, as before.
@@ -130,6 +132,105 @@ public class MissingSignatureLoggingTest {
         assertEquals(levels(Log.ERROR), levels("no signature produced"));
         sign();
         assertEquals(levels(Log.DEBUG), levels("no signature produced"));
+    }
+
+    // signs a request with the signer, returning the resulting headers
+    private static Map<String, String> sign(ApproovDefaultMessageSigning signer, Request<?> request)
+            throws Exception {
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("Approov-Token", "t");
+        ApproovRequestMutations changes = new ApproovRequestMutations();
+        changes.setTokenHeaderKey("Approov-Token");
+        return signer.handleRequestProcessedHeaders(request, headers, changes);
+    }
+
+    // sends two requests that the signer leaves unsigned for the reason, and checks that the first is logged as
+    // an error and the second at debug level
+    private static void assertUnsignedErrorOnceThenDebug(ApproovDefaultMessageSigning signer, Request<?> request,
+            String reason) throws Exception {
+        Map<String, String> unsigned = sign(signer, request);
+        assertNull(reason, unsigned.get("Signature"));
+        assertNotNull(reason, unsigned.get("Approov-Token"));
+        assertEquals(reason, levels(Log.ERROR), levels(reason));
+        sign(signer, request);
+        assertEquals(reason, levels(Log.DEBUG), levels(reason));
+    }
+
+    private static Request<?> request() {
+        return ApproovTestSupport.request("https://api.example.com/data");
+    }
+
+    @Test
+    public void aRequestThatCannotBeReadIsLoggedAsAnErrorOnceThenDebug() throws Exception {
+        Request<String> unreadable = new Request<String>(Request.Method.GET, "https://api.example.com/data", null) {
+            @Override
+            public Map<String, String> getHeaders() {
+                throw new IllegalStateException("custom request failure");
+            }
+
+            @Override
+            protected com.android.volley.Response<String> parseNetworkResponse(
+                    com.android.volley.NetworkResponse response) {
+                return null;
+            }
+
+            @Override
+            protected void deliverResponse(String response) {
+            }
+        };
+        assertUnsignedErrorOnceThenDebug(ApproovDefaultMessageSigning.combined(), unreadable,
+                "failed to read the request");
+    }
+
+    @Test
+    public void aFactoryThatFailsToBuildTheParametersIsLoggedAsAnErrorOnceThenDebug() throws Exception {
+        ApproovDefaultMessageSigning signer = new ApproovDefaultMessageSigning().setDefaultFactory(
+                new ApproovDefaultMessageSigning.SignatureParametersFactory() {
+                    @Override
+                    protected SignatureParameters buildSignatureParameters(
+                            ApproovDefaultMessageSigning.VolleyComponentProvider provider,
+                            ApproovRequestMutations changes) {
+                        throw new IllegalStateException("custom factory failure");
+                    }
+                });
+        assertUnsignedErrorOnceThenDebug(signer, request(), "failed to build signature parameters");
+    }
+
+    @Test
+    public void aFactoryWithNoUsableAlgorithmIsLoggedAsAnErrorOnceThenDebug() throws Exception {
+        ApproovDefaultMessageSigning failing = new ApproovDefaultMessageSigning().setDefaultFactory(
+                new ApproovDefaultMessageSigning.SignatureParametersFactory() {
+                    @Override
+                    public List<String> getAlgs() {
+                        throw new IllegalStateException("custom factory failure");
+                    }
+                });
+        assertUnsignedErrorOnceThenDebug(failing, request(), "no usable algorithm");
+
+        ApproovDefaultMessageSigning.resetMissingSignatureLogsForTesting();
+        ApproovDefaultMessageSigning empty = new ApproovDefaultMessageSigning().setDefaultFactory(
+                new ApproovDefaultMessageSigning.SignatureParametersFactory() {
+                    @Override
+                    public List<String> getAlgs() {
+                        return new ArrayList<>();
+                    }
+                });
+        assertUnsignedErrorOnceThenDebug(empty, request(), "no usable algorithm");
+    }
+
+    @Test
+    public void aSigningFailureIsLoggedAsAnErrorOnceThenDebug() throws Exception {
+        ApproovDefaultMessageSigning signer = new ApproovDefaultMessageSigning().setDefaultFactory(
+                new ApproovDefaultMessageSigning.SignatureParametersFactory() {
+                    @Override
+                    protected SignatureParameters buildSignatureParameters(
+                            ApproovDefaultMessageSigning.VolleyComponentProvider provider,
+                            ApproovRequestMutations changes) {
+                        // a header the request does not carry cannot be signed
+                        return new SignatureParameters().addComponentIdentifier("x-absent-header");
+                    }
+                });
+        assertUnsignedErrorOnceThenDebug(signer, request(), "signing failed, proceeding unsigned");
     }
 
     @Test
