@@ -53,6 +53,7 @@ import okhttp3.mockwebserver.RecordedRequest;
  *   token (or the status name with setUseApproovStatusIfNoToken(true)) and the trace header when the SDK gave
  *   a trace ID. For a host that is not listed, or an empty pin set, the request goes out untouched: a standard
  *   decision's abort is ignored and only the app's own exception aborts it.
+ * - BAD_URL: a proceeding request goes out as the app wrote it, with no Approov header and no signature.
  *
  * An empty trace ID is never sent. No request carries a separate status header. An exception from the app's
  * own mutator code reaches the app through Volley as an ApproovException naming the hook, with the original as
@@ -161,7 +162,9 @@ public class RequestClassification370Test {
                     boolean network = ApproovServiceMutator.isNetworkFailure(status);
                     boolean proceeds = (mutator == ApproovServiceMutator.ALWAYS_PROCEED)
                             || (status == Approov.TokenFetchStatus.NO_APPROOV_SERVICE) || (network && useStatus);
-                    if (proceeds) {
+                    if (proceeds && (status == Approov.TokenFetchStatus.BAD_URL)) {
+                        MiniSdkHttpsOrigins.assertNoApproovHeaders(what, sendFirst(request()));
+                    } else if (proceeds) {
                         RecordedRequest recorded = sendFirst(request());
                         assertEquals(what, useStatus ? status.name() : "", recorded.getHeader("Approov-Token"));
                         assertEquals(what, "trace-" + status, recorded.getHeader("Approov-TraceID"));
@@ -229,7 +232,9 @@ public class RequestClassification370Test {
                     RecordedRequest recorded = sendFirst(app);
                     boolean secrets = (status == Approov.TokenFetchStatus.SUCCESS)
                             || (status == Approov.TokenFetchStatus.UNPROTECTED_URL);
-                    boolean token = (status == Approov.TokenFetchStatus.SUCCESS) || failure;
+                    // a BAD_URL request goes out as the app wrote it
+                    boolean badUrl = (status == Approov.TokenFetchStatus.BAD_URL);
+                    boolean token = (status == Approov.TokenFetchStatus.SUCCESS) || (failure && !badUrl);
                     // the placeholders: the secret on a protected channel, as the app wrote them anywhere else
                     String value = secrets ? secret : placeholder;
                     assertEquals(what + ": header", value, recorded.getHeader("X-Secret"));
@@ -238,7 +243,7 @@ public class RequestClassification370Test {
                             > secureStringFetches);
                     // the token header and the trace header
                     String expectedToken = (status == Approov.TokenFetchStatus.SUCCESS) ? "jwt-token"
-                            : (failure ? (useStatus ? status.name() : "") : null);
+                            : (token ? (useStatus ? status.name() : "") : null);
                     assertEquals(what + ": token header", expectedToken, recorded.getHeader("Approov-Token"));
                     assertEquals(what + ": trace header", token ? "trace-" + status : null,
                             recorded.getHeader("Approov-TraceID"));
