@@ -98,14 +98,16 @@ public class ApproovServiceContractTest {
         try (MockedStatic<Approov> approov = mockStatic(Approov.class)) {
             Context context = ApproovTestSupport.mockContext();
             // SDK returns false when another service layer has already initialized with the same config.
-            approov.when(() -> Approov.initialize(context, "config-a", "auto", "reinit-tests"))
+            approov.when(() -> Approov.initialize(context, "config-a", "auto", "options:test"))
                     .thenReturn(false);
 
-            ApproovService.initialize(context, "config-a", "reinit-tests");
+            ApproovService.initialize(context, "config-a", "options:test");
 
             assertNotNull(ApproovService.getBaseHttpStack());
             assertTrue(ApproovTestSupport.getStaticField("isInitialized", Boolean.class));
             assertTrue(ApproovTestSupport.getStaticField("approovProtectionEnabled", Boolean.class));
+            // the comment reaches the SDK unchanged
+            approov.verify(() -> Approov.initialize(context, "config-a", "auto", "options:test"));
             approov.verify(() -> Approov.setUserProperty("approov-service-volley/" + BuildConfig.APPROOV_SERVICE_VERSION));
         }
     }
@@ -117,12 +119,12 @@ public class ApproovServiceContractTest {
             ApproovService.initialize(context, "config-a");
             assertNotNull(ApproovService.getBaseHttpStack());
 
-            approov.when(() -> Approov.initialize(context, "config-a", "auto", "reinit-bad"))
+            approov.when(() -> Approov.initialize(context, "config-a", "auto", "options:test"))
                     .thenThrow(new IllegalArgumentException("bad config"));
 
             IllegalArgumentException error = assertThrows(
                     IllegalArgumentException.class,
-                    () -> ApproovService.initialize(context, "config-a", "reinit-bad"));
+                    () -> ApproovService.initialize(context, "config-a", "options:test"));
 
             assertEquals("bad config", error.getMessage());
             // Per TESTING_REQUIREMENTS §17-18: failure preserves the prior operating state.
