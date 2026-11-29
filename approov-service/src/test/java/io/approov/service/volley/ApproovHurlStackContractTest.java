@@ -177,6 +177,83 @@ public class ApproovHurlStackContractTest {
     }
 
     @Test
+    public void aBadUrlRequestThatProceedsGoesOutAsTheAppWroteIt() throws Exception {
+        String url = "http://api.example.com/reply?key=api-key-placeholder";
+        for (boolean useStatus : new boolean[] {false, true}) {
+            try (MockedStatic<Approov> approov = mockStatic(Approov.class)) {
+                ApproovTestSupport.initializeApproovService(approov);
+                listApiHost(approov);
+                MessageSigningSupport.sdkSignsWithBoth(approov);
+                ApproovService.setUseApproovStatusIfNoToken(useStatus);
+                ApproovService.addSubstitutionHeader("X-Secret", null);
+                ApproovService.addSubstitutionQueryParam("key");
+                ApproovService.setServiceMutator(
+                        ApproovDefaultMessageSigning.combined(ApproovServiceMutator.ALWAYS_PROCEED));
+                RecordingHurlStack stack = new RecordingHurlStack();
+
+                // a cleartext URL is BAD_URL for the SDK, here with a trace ID
+                Approov.TokenFetchResult result = ApproovTestSupport.tokenResult(
+                        Approov.TokenFetchStatus.BAD_URL, "", "", "trace-b", false);
+                approov.when(() -> Approov.fetchApproovTokenAndWait(url)).thenReturn(result);
+
+                Map<String, String> appHeaders = new LinkedHashMap<>();
+                appHeaders.put("X-Secret", "api-key-placeholder");
+                appHeaders.put("X-App", "app-value");
+                stack.executeRequest(ApproovTestSupport.request(Request.Method.GET, url, appHeaders, null, null),
+                        new LinkedHashMap<>());
+
+                String what = "useApproovStatusIfNoToken " + useStatus;
+                assertEquals(what, url, stack.capturedRequest.getUrl());
+                assertEquals(what, appHeaders, stack.capturedHeaders);
+                approov.verify(() -> Approov.fetchSecureStringAndWait(
+                        org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any()),
+                        org.mockito.Mockito.never());
+            }
+            ApproovTestSupport.resetApproovServiceState();
+        }
+    }
+
+    @Test
+    public void aBadUrlRequestIsStillFailedByCloseFailure() throws Exception {
+        String url = "http://api.example.com/reply";
+        try (MockedStatic<Approov> approov = mockStatic(Approov.class)) {
+            ApproovTestSupport.initializeApproovService(approov);
+            listApiHost(approov);
+            ApproovService.setServiceMutator(ApproovServiceMutator.CLOSE_FAILURE);
+            RecordingHurlStack stack = new RecordingHurlStack();
+            Approov.TokenFetchResult result = ApproovTestSupport.tokenResult(
+                    Approov.TokenFetchStatus.BAD_URL, "", "", "trace-b", false);
+            approov.when(() -> Approov.fetchApproovTokenAndWait(url)).thenReturn(result);
+
+            ApproovFetchStatusException error = assertThrows(ApproovFetchStatusException.class,
+                    () -> stack.executeRequest(ApproovTestSupport.request(url), new LinkedHashMap<>()));
+
+            assertEquals(Approov.TokenFetchStatus.BAD_URL, error.getTokenFetchStatus());
+            assertNull(stack.capturedRequest);
+        }
+    }
+
+    @Test
+    public void anHttpsFailureThatProceedsKeepsItsTokenHeaderEvidence() throws Exception {
+        String url = "https://api.example.com/reply";
+        try (MockedStatic<Approov> approov = mockStatic(Approov.class)) {
+            ApproovTestSupport.initializeApproovService(approov);
+            listApiHost(approov);
+            ApproovService.setUseApproovStatusIfNoToken(true);
+            ApproovService.setServiceMutator(ApproovServiceMutator.ALWAYS_PROCEED);
+            RecordingHurlStack stack = new RecordingHurlStack();
+            Approov.TokenFetchResult result = ApproovTestSupport.tokenResult(
+                    Approov.TokenFetchStatus.INTERNAL_ERROR, "", "", "trace-i", false);
+            approov.when(() -> Approov.fetchApproovTokenAndWait(url)).thenReturn(result);
+
+            stack.executeRequest(ApproovTestSupport.request(url), new LinkedHashMap<>());
+
+            assertEquals("INTERNAL_ERROR", stack.capturedHeaders.get("Approov-Token"));
+            assertEquals("trace-i", stack.capturedHeaders.get("Approov-TraceID"));
+        }
+    }
+
+    @Test
     public void customMutatorCanBlockNoApproovServiceRequests() throws Exception {
         try (MockedStatic<Approov> approov = mockStatic(Approov.class)) {
             ApproovTestSupport.initializeApproovService(approov);

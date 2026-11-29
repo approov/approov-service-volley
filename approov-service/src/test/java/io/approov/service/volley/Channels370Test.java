@@ -100,12 +100,24 @@ public class Channels370Test {
     }
 
     @Test
-    public void cleartextToAListedHostIsDeliveredByAlwaysProceedWithNoSecureString() throws Exception {
+    public void cleartextToAListedHostIsDeliveredByAlwaysProceedAsTheAppWroteIt() throws Exception {
         start(false, "localhost", "127.0.0.1");
-        ApproovService.setServiceMutator(ApproovServiceMutator.ALWAYS_PROCEED);
-        origins.second.enqueue(MiniSdkHttpsOrigins.ok());
-        origins.send(request(origins.secondUrl("/data")));
-        assertPlaceholders("http, listed", origins.take(origins.second));
+        // BAD_URL with a trace ID, which is never sent in clear
+        sdk.tokenAnswer = url -> MiniSdkHook.result(Approov.TokenFetchStatus.BAD_URL, null, "trace-b", null);
+        for (ApproovServiceMutator mutator : new ApproovServiceMutator[] {ApproovServiceMutator.ALWAYS_PROCEED,
+                ApproovDefaultMessageSigning.combined(ApproovServiceMutator.ALWAYS_PROCEED)}) {
+            for (boolean useStatus : new boolean[] {false, true}) {
+                String what = "http, listed, " + mutator + ", useApproovStatusIfNoToken " + useStatus;
+                ApproovService.setServiceMutator(mutator);
+                ApproovService.setUseApproovStatusIfNoToken(useStatus);
+                origins.second.enqueue(MiniSdkHttpsOrigins.ok());
+                origins.send(request(origins.secondUrl("/data")));
+                RecordedRequest recorded = origins.take(origins.second);
+                assertPlaceholders(what, recorded);
+                MiniSdkHttpsOrigins.assertNoApproovHeaders(what, recorded);
+                assertEquals(what, "/data?key=" + PLACEHOLDER, recorded.getPath());
+            }
+        }
         assertEquals("no secure string fetched", 0, sdk.count("fetchSecureStringAndWait"));
     }
 

@@ -382,6 +382,14 @@ class ApproovHurlStack extends HurlStack {
             logUndeliveredPlaceholders(attempt, undelivered, undeliveredWarns, appQuery);
             return attempt.untouched();
         }
+        if ((tokenStatus == Approov.TokenFetchStatus.BAD_URL) || !isHttps(url)) {
+            // a request the mutator lets proceed that is not https, or whose URL the SDK reports as BAD_URL, is
+            // sent as the app wrote it, with no token, trace ID, secure string or signature
+            ApproovLog.d(TAG, "Approov token fetch for " + host + ": " + ApproovService.describeStatus(approovResults)
+                    + ", request is not https or its URL is not valid, proceeding with no Approov header");
+            logUndeliveredPlaceholders(attempt, undelivered, undeliveredWarns, appQuery);
+            return attempt.untouched();
+        }
         if (failure && !proceedWithHeaders) {
             // the mutator decided to send the request untouched on a failure status, so it also carries no
             // secure strings

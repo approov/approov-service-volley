@@ -15,6 +15,7 @@ Entries marked **Breaking** need a source change. See [Upgrading from 3.5.x](REA
 - The package follows the redirects of the requests it processes. A hop to another origin carries nothing the package added, and a hop to the same origin is protected again. See [redirects](ADVANCED.md#redirects).
 - `getBaseHttpStack()` no longer returns `null` before `initialize` or in bypass mode. Requests through that stack go out without Approov protection until `initialize` is called, and the same stack then protects them.
 - A WebSocket upgrade request is sent untouched, with no Approov token, secure strings or signature.
+- A request that is not `https`, which the SDK answers with `BAD_URL`, goes out as your app wrote it when the mutator lets it proceed. It gets no Approov token or trace header, secure string or signature.
 - Pins are matched against the certificate chain the platform validated. A pin matches the host without regard to case and with one trailing dot ignored.
 - If the SDK cannot supply the pins, connections continue on OS trust and one error is logged. See [connection validation](ADVANCED.md#connection-validation).
 - Every `https` connection requests `Connection: close`, so that each request opens a new connection and the pins apply to it. A `Connection` header set by your request replaces it.
