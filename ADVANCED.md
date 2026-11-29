@@ -284,9 +284,9 @@ The package matches the pins against the certificate chain that the platform acc
 
 The package asks the platform for one new connection per request. To do this, it sets `Connection: close` on every `https` request, so that the platform never reuses an earlier connection, and so every request is checked. If your `Request` sets a `Connection` header of its own, that header replaces this one. The check then runs only when the platform opens a new connection.
 
-A WebSocket upgrade is not pinned by the package, as it is not processed by the package at all. A request that you [exclude](#excluding-urls) is still checked, unless your mutator turns the check off for it with `handlePinningShouldProcessRequest`. A request for which the hook returns `false` is checked by OS trust only. The package asks the hook for each request it sends, and for each redirect hop that it follows (see [Redirects](#redirects)).
+WebSockets are not supported. The package passes a WebSocket upgrade request through with no Approov change and no pin check. A request that you [exclude](#excluding-urls) is still checked, unless your mutator turns the check off for it with `handlePinningShouldProcessRequest`. A request for which the hook returns `false` is checked by OS trust only. The package asks the hook for each request it sends, and for each redirect hop that it follows (see [Redirects](#redirects)).
 
-For a redirect that the platform follows, the package asks the hook only for the first URL. This is the case for an excluded request and for a WebSocket upgrade. Each connection that these requests make is still checked.
+For a redirect that the platform follows, the package asks the hook only for the first URL. This is the case for an excluded request. Each connection that such a request makes is still checked.
 
 If the SDK cannot give the pins, the connection continues on OS trust, which has already accepted it. The package logs one error under the `ApproovPinVerifier` tag. A request to a domain you added with no pins configured does the same, with one warning for each host.
 
@@ -302,7 +302,7 @@ The package follows the redirects of each request that it processes. It does not
 * The package follows 301, 302 and 303 for any method. A method that can carry a body, such as POST, becomes GET with no body. It follows 307 and 308 for GET and HEAD only. It never follows a redirect to another scheme, and it stops after 20 hops.
 * The package uses the URL in `Location` as the server sent it. It never looks up a secure string in its query.
 
-For an excluded request and for a WebSocket upgrade, the platform follows the redirects. The package adds nothing to such a request, so nothing is carried. The pinning hook is asked only for the first URL, but each connection is still checked.
+For an excluded request, the platform follows the redirects. The package adds nothing to such a request, so nothing is carried. The pinning hook is asked only for the first URL, but each connection is still checked. For a WebSocket upgrade request, the platform also follows the redirects, with no Approov change and no pin check.
 
 ## Retries and held requests
 
