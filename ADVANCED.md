@@ -141,7 +141,7 @@ When you write such a mutator:
 * Let an exception from the signer propagate unchanged. A required body digest that cannot be generated then fails the request, as it does when the signer is installed on its own.
 * The package runs your `handleRequestProcessedHeaders` on every attempt of a request, so keep it safe to repeat. See [Retries and held requests](#retries-and-held-requests).
 
-Your backend receives `Signature` and `Signature-Input` headers whose members include `install`, `account` or both. When a signature cannot be produced, the request goes ahead with the other signature or unsigned. The package logs under the `ApproovMsgSign` tag. It logs a missing install or account signature as a warning once per process. It logs a request sent unsigned as an error once per process for each cause. It logs later occurrences at debug level. Only a configuration error, such as a required body digest that cannot be generated, fails the request.
+Your backend receives `Signature` and `Signature-Input` headers whose members include `install`, `account` or both. When a signature cannot be produced, the request goes ahead with the other signature or unsigned. The package logs under the `ApproovMsgSign` tag. It logs a missing install or account signature as a warning once per process. It logs a request sent unsigned as an error once per process, whatever the cause. It logs later occurrences at debug level. Only a configuration error, such as a required body digest that cannot be generated, fails the request.
 
 Your backend verifies the signatures as [Installation Message Signing](https://docs.approov.io/operations/message-signing/installation/) and [Account Message Signing](https://docs.approov.io/operations/message-signing/account/) describe.
 

@@ -234,6 +234,31 @@ public class MissingSignatureLoggingTest {
     }
 
     @Test
+    public void requestsUnsignedForDifferentCausesLogOneErrorPerProcess() throws Exception {
+        ApproovDefaultMessageSigning failingParameters = new ApproovDefaultMessageSigning().setDefaultFactory(
+                new ApproovDefaultMessageSigning.SignatureParametersFactory() {
+                    @Override
+                    protected SignatureParameters buildSignatureParameters(
+                            ApproovDefaultMessageSigning.VolleyComponentProvider provider,
+                            ApproovRequestMutations changes) {
+                        throw new IllegalStateException("custom factory failure");
+                    }
+                });
+        ApproovDefaultMessageSigning noAlgorithm = new ApproovDefaultMessageSigning().setDefaultFactory(
+                new ApproovDefaultMessageSigning.SignatureParametersFactory() {
+                    @Override
+                    public List<String> getAlgs() {
+                        return new ArrayList<>();
+                    }
+                });
+
+        // two causes, with no reset between them
+        assertNull(sign(failingParameters, request()).get("Signature"));
+        assertNull(sign(noAlgorithm, request()).get("Signature"));
+        assertEquals(levels(Log.ERROR, Log.DEBUG), levels("proceeding unsigned"));
+    }
+
+    @Test
     public void theResetRestoresTheFirstTimeLogs() throws Exception {
         installMissing();
         sign();

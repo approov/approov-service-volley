@@ -93,46 +93,31 @@ public class ApproovDefaultMessageSigning implements ApproovServiceMutator {
     // subclasses can read and change them
     protected final Map<String, SignatureParametersFactory> hostFactories = new ConcurrentHashMap<>();
 
-    // true once a missing install signature, a missing account signature, and a request left unsigned for
-    // want of any signature have been logged at a visible level, after which they are logged at debug level
+    // true once a missing install signature and a missing account signature have been logged as a warning,
+    // after which they are logged at debug level
     private static final AtomicBoolean installMissingLogged = new AtomicBoolean();
     private static final AtomicBoolean accountMissingLogged = new AtomicBoolean();
+
+    // true once a request left unsigned, for any cause, has been logged as an error, after which every request
+    // left unsigned is logged at debug level
     private static final AtomicBoolean unsignedLogged = new AtomicBoolean();
-
-    // true once a request left unsigned because its URL cannot be parsed has been logged as an error, after
-    // which such a request is logged at debug level
-    private static final AtomicBoolean unparsedUrlLogged = new AtomicBoolean();
-
-    // true once a request left unsigned because it cannot be read, because its signature parameters cannot be
-    // built, because no algorithm can be used, or because signing fails has been logged as an error, after which
-    // such a request is logged at debug level
-    private static final AtomicBoolean unreadableRequestLogged = new AtomicBoolean();
-    private static final AtomicBoolean parametersFailedLogged = new AtomicBoolean();
-    private static final AtomicBoolean noAlgorithmLogged = new AtomicBoolean();
-    private static final AtomicBoolean signingFailedLogged = new AtomicBoolean();
 
     // clears the once per process flags of the missing signature logs
     static void resetMissingSignatureLogsForTesting() {
         installMissingLogged.set(false);
         accountMissingLogged.set(false);
         unsignedLogged.set(false);
-        unparsedUrlLogged.set(false);
-        unreadableRequestLogged.set(false);
-        parametersFailedLogged.set(false);
-        noAlgorithmLogged.set(false);
-        signingFailedLogged.set(false);
     }
 
     /**
-     * Logs a request that is sent unsigned as an error the first time for the reason, and at debug level after
-     * that.
+     * Logs a request that is sent unsigned as an error the first time in the process, whatever the cause, and
+     * at debug level after that.
      *
-     * @param logged the once per process flag for the reason
      * @param line the line to log
      * @param throwable the failure to log with the error, or null
      */
-    private static void logUnsigned(AtomicBoolean logged, String line, Throwable throwable) {
-        if (!logged.compareAndSet(false, true))
+    private static void logUnsigned(String line, Throwable throwable) {
+        if (!unsignedLogged.compareAndSet(false, true))
             ApproovLog.d(TAG, line);
         else if (throwable != null)
             ApproovLog.e(TAG, line, throwable);
@@ -449,8 +434,7 @@ public class ApproovDefaultMessageSigning implements ApproovServiceMutator {
             provider = new VolleyComponentProvider(request, headers);
         } catch (RuntimeException e) {
             // Fail-open: a request whose parts cannot be read is sent unsigned
-            logUnsigned(unreadableRequestLogged,
-                    "Message signing: failed to read the request, proceeding unsigned: " + e, null);
+            logUnsigned("Message signing: failed to read the request, proceeding unsigned: " + e, null);
             Map<String, String> unsigned = new LinkedHashMap<>(headers);
             removeSignatureHeaders(unsigned);
             return unsigned;
@@ -461,11 +445,7 @@ public class ApproovDefaultMessageSigning implements ApproovServiceMutator {
         // Fail-open: a URL that HttpUrl cannot parse is sent as written, which Android would also reject, so no
         // signature over the URL Android sends can be made
         if (!provider.hasWireUrl()) {
-            String line = "Message signing: request URL cannot be parsed, proceeding unsigned";
-            if (unparsedUrlLogged.compareAndSet(false, true))
-                ApproovLog.e(TAG, line);
-            else
-                ApproovLog.d(TAG, line);
+            logUnsigned("Message signing: request URL cannot be parsed, proceeding unsigned", null);
             removeSignatureHeaders(originalHeaders);
             return originalHeaders;
         }
@@ -481,8 +461,7 @@ public class ApproovDefaultMessageSigning implements ApproovServiceMutator {
         } catch (RequiredBodyDigestException e) {
             throw new ApproovException(e.getMessage(), e);
         } catch (RuntimeException e) {
-            logUnsigned(parametersFailedLogged,
-                    "Message signing: failed to build signature parameters, proceeding unsigned: " + e, null);
+            logUnsigned("Message signing: failed to build signature parameters, proceeding unsigned: " + e, null);
             removeSignatureHeaders(originalHeaders);
             return originalHeaders;
         }
@@ -508,14 +487,13 @@ public class ApproovDefaultMessageSigning implements ApproovServiceMutator {
                     // a factory with no algorithm enabled throws IllegalStateException here
                     algs = (factory != null) ? factory.getAlgs() : Collections.singletonList(ALG_ES256);
                 } catch (RuntimeException e) {
-                    logUnsigned(noAlgorithmLogged, "Message signing: no usable algorithm, proceeding unsigned: " + e,
-                            null);
+                    logUnsigned("Message signing: no usable algorithm, proceeding unsigned: " + e, null);
                     removeSignatureHeaders(originalHeaders);
                     return originalHeaders;
                 }
                 if (algs == null || algs.isEmpty()) {
-                    logUnsigned(noAlgorithmLogged,
-                            "Message signing: no usable algorithm, proceeding unsigned: empty algorithm list", null);
+                    logUnsigned("Message signing: no usable algorithm, proceeding unsigned: empty algorithm list",
+                            null);
                     removeSignatureHeaders(originalHeaders);
                     return originalHeaders;
                 }
@@ -553,10 +531,7 @@ public class ApproovDefaultMessageSigning implements ApproovServiceMutator {
                 StringBuilder line = new StringBuilder("Message signing: no signature produced, proceeding unsigned");
                 for (Map.Entry<String, String> entry : missing.entrySet())
                     line.append(": ").append(entry.getKey()).append(" signature ").append(entry.getValue());
-                if (unsignedLogged.compareAndSet(false, true))
-                    ApproovLog.e(TAG, line.toString());
-                else
-                    ApproovLog.d(TAG, line.toString());
+                logUnsigned(line.toString(), null);
                 removeSignatureHeaders(originalHeaders);
                 return originalHeaders;
             }
@@ -611,7 +586,7 @@ public class ApproovDefaultMessageSigning implements ApproovServiceMutator {
             // Fail-open: any other signing failure (signature-base component missing, URL that cannot be
             // read, serialization, etc.) is logged and the request proceeds unsigned. ApproovException is
             // checked and is NOT caught here, so the unsupported-algorithm fail-closed path propagates.
-            logUnsigned(signingFailedLogged, "Message signing: signing failed, proceeding unsigned: " + e, e);
+            logUnsigned("Message signing: signing failed, proceeding unsigned: " + e, e);
             removeSignatureHeaders(originalHeaders);
             return originalHeaders;
         }
