@@ -111,13 +111,14 @@ public class ApproovDefaultMessageSigning implements ApproovServiceMutator {
 
     /**
      * Logs a request that is sent unsigned as an error the first time in the process, whatever the cause, and
-     * at debug level after that.
+     * at debug level after that. The first time is only used up when the error is written, so that a level set
+     * later still shows it once.
      *
      * @param line the line to log
      * @param throwable the failure to log with the error, or null
      */
     private static void logUnsigned(String line, Throwable throwable) {
-        if (!unsignedLogged.compareAndSet(false, true))
+        if (!ApproovLog.isEnabled(ApproovLogLevel.ERROR) || !unsignedLogged.compareAndSet(false, true))
             ApproovLog.d(TAG, line);
         else if (throwable != null)
             ApproovLog.e(TAG, line, throwable);
@@ -539,7 +540,7 @@ public class ApproovDefaultMessageSigning implements ApproovServiceMutator {
                 String line = "Message signing: " + entry.getKey() + " signature " + entry.getValue()
                         + ", signed without it";
                 AtomicBoolean logged = SIG_ID_INSTALL.equals(entry.getKey()) ? installMissingLogged : accountMissingLogged;
-                if (logged.compareAndSet(false, true))
+                if (ApproovLog.isEnabled(ApproovLogLevel.WARNING) && logged.compareAndSet(false, true))
                     ApproovLog.w(TAG, line);
                 else
                     ApproovLog.d(TAG, line);

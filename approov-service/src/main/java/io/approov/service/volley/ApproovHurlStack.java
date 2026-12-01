@@ -590,7 +590,8 @@ class ApproovHurlStack extends HurlStack {
         return attempt.sent(view, wireHeaders);
     }
 
-    // true once the warning for a token or trace header the processed headers hook removed or changed is logged
+    // true once the warning for a token or trace header the processed headers hook removed or changed is logged;
+    // a warning that the logging level hides does not set it
     private static final AtomicBoolean tokenRestoreLogged = new AtomicBoolean();
     private static final AtomicBoolean traceRestoreLogged = new AtomicBoolean();
 
@@ -629,7 +630,7 @@ class ApproovHurlStack extends HurlStack {
             restored.put(name, expected);
             String message = "handleRequestProcessedHeaders: removed or changed the Approov " + kinds[i]
                     + " header, restored";
-            if (logged[i].compareAndSet(false, true))
+            if (ApproovLog.isEnabled(ApproovLogLevel.WARNING) && logged[i].compareAndSet(false, true))
                 ApproovLog.w(TAG, message);
             else
                 ApproovLog.d(TAG, message);

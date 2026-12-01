@@ -134,6 +134,29 @@ public class MissingSignatureLoggingTest {
         assertEquals(levels(Log.DEBUG), levels("no signature produced"));
     }
 
+    @Test
+    public void aMissingSignatureHiddenByTheLevelIsStillWarnedOnceTheLevelShowsIt() throws Exception {
+        installMissing();
+        ApproovService.setLoggingLevel(ApproovLogLevel.OFF);
+        sign();
+        assertEquals(levels(), levels("install signature"));
+        ApproovService.setLoggingLevel(ApproovLogLevel.DEBUG);
+        sign();
+        assertEquals(levels(Log.WARN), levels("install signature"));
+    }
+
+    @Test
+    public void anUnsignedRequestHiddenByTheLevelIsStillAnErrorOnceTheLevelShowsIt() throws Exception {
+        installMissing();
+        accountMissing();
+        ApproovService.setLoggingLevel(ApproovLogLevel.OFF);
+        sign();
+        assertEquals(levels(), levels("no signature produced"));
+        ApproovService.setLoggingLevel(ApproovLogLevel.DEBUG);
+        sign();
+        assertEquals(levels(Log.ERROR), levels("no signature produced"));
+    }
+
     // signs a request with the signer, returning the resulting headers
     private static Map<String, String> sign(ApproovDefaultMessageSigning signer, Request<?> request)
             throws Exception {

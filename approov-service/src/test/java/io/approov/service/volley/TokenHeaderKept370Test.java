@@ -127,6 +127,17 @@ public class TokenHeaderKept370Test {
     }
 
     @Test
+    public void aWarningHiddenByTheLevelIsStillWrittenOnceTheLevelShowsIt() throws Exception {
+        ApproovService.setServiceMutator(mutator(headers -> onlyApp()));
+        ApproovService.setLoggingLevel(ApproovLogLevel.OFF);
+        assertEquals("jwt-token", deliver().getHeader("Approov-Token"));
+        assertEquals(0, warnings(WARNING));
+        ApproovService.setLoggingLevel(ApproovLogLevel.INFO);
+        assertEquals("jwt-token", deliver().getHeader("Approov-Token"));
+        assertEquals(1, warnings(WARNING));
+    }
+
+    @Test
     public void aHookThatOnlyAddsAHeaderCausesNoWarning() throws Exception {
         ApproovService.setServiceMutator(mutator(headers -> {
             Map<String, String> result = new LinkedHashMap<>(headers);
