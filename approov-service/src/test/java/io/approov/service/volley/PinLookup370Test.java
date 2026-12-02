@@ -237,30 +237,32 @@ public class PinLookup370Test {
     }
 
     @Test
-    public void aNullPinSetContinuesOnOsTrust() {
+    public void aNullPinSetFailsClosed() {
         sdk.pinsAnswer = () -> null;
         PinningHostnameVerifier verifier = verifier();
-        assertTrue("a pin set that cannot be read continues on OS trust", verifier.verify("localhost", session));
-        assertNull(verifier.failure());
-        assertTrue(verify("localhost"));
-        assertEquals(1, logged(Log.ERROR).size());
+        assertFalse("a pin set that cannot be read fails the connection", verifier.verify("localhost", session));
+        assertNotNull(verifier.failure());
+        assertEquals("Approov pinning: pins unavailable for localhost", verifier.failure().getMessage());
+        assertFalse(verify("localhost"));
+        assertEquals(2, logged(Log.ERROR).size());
         assertTrue(logged(Log.ERROR).get(0), logged(Log.ERROR).get(0)
-                .startsWith("Approov pinning: pins unavailable, OS trust only: "));
+                .startsWith("Approov pinning: pins unavailable for localhost: "));
     }
 
     @Test
-    public void aPinSetTheSdkFailsToGiveContinuesOnOsTrust() {
+    public void aPinSetTheSdkFailsToGiveFailsClosed() {
         IllegalStateException sdkFailure = new IllegalStateException("sdk failure");
         sdk.pinsAnswer = () -> {
             throw sdkFailure;
         };
         PinningHostnameVerifier verifier = verifier();
-        assertTrue(verifier.verify("localhost", session));
-        assertNull(verifier.failure());
-        // a second connection is also accepted, with no second error
-        assertTrue(verify("localhost"));
-        assertEquals(Collections.singletonList("Approov pinning: pins unavailable, OS trust only: " + sdkFailure),
-                logged(Log.ERROR));
+        assertFalse(verifier.verify("localhost", session));
+        assertNotNull(verifier.failure());
+        assertSame(sdkFailure, verifier.failure().getCause());
+        // every connection fails while the pins cannot be read
+        assertFalse(verify("localhost"));
+        assertEquals(java.util.Arrays.asList("Approov pinning: pins unavailable for localhost: " + sdkFailure,
+                "Approov pinning: pins unavailable for localhost: " + sdkFailure), logged(Log.ERROR));
     }
 
     @Test
@@ -303,14 +305,17 @@ public class PinLookup370Test {
     }
 
     @Test
-    public void unreadablePinsOnTheWireContinueOnOsTrust() throws Exception {
+    public void unreadablePinsOnTheWireFailClosedWithThePlatformPinningException() throws Exception {
         sdk.pinsAnswer = () -> {
             throw new IllegalStateException("sdk failure");
         };
-        origins.first.enqueue(MiniSdkHttpsOrigins.ok());
-        assertEquals(200, origins.send(new MiniSdkHttpsOrigins.AppRequest(origins.firstUrl("/pinned")))
-                .getStatusCode());
-        assertEquals(1, origins.first.getRequestCount());
+        try {
+            origins.send(new MiniSdkHttpsOrigins.AppRequest(origins.firstUrl("/pinned")));
+            fail("a host was reached while the pins could not be read");
+        } catch (SSLPeerUnverifiedException e) {
+            assertEquals("Approov pinning: pins unavailable for localhost", e.getMessage());
+        }
+        assertEquals("nothing reached the server", 0, origins.first.getRequestCount());
     }
 
     @Test
