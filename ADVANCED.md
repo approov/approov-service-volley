@@ -289,7 +289,9 @@ WebSockets are not supported. The package passes a WebSocket upgrade request thr
 
 For a redirect that the platform follows, the package asks the hook only for the first URL. This is the case for an excluded request. Each connection that such a request makes is still checked.
 
-If the SDK cannot give the pins, the connection continues on OS trust, which has already accepted it. The package logs one error under the `ApproovPinVerifier` tag. A request to a domain you added with no pins configured does the same, with one warning for each host.
+If the SDK cannot give the pins, the connection fails with `SSLPeerUnverifiedException` (`Approov pinning: pins unavailable for <host>`), with the SDK's exception as its cause. The package logs an error under the `ApproovPinVerifier` tag for each failed connection.
+
+A request to a domain you added with no pins configured continues on OS trust, which has already accepted it. The package logs one warning for each host.
 
 A failure logs an error under the `ApproovPinVerifier` tag that names the host.
 

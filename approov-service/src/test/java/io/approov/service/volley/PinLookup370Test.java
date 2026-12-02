@@ -58,8 +58,8 @@ import javax.net.ssl.SSLSession;
  * of a connection are looked up exactly per host, without regard to case and ignoring one trailing dot, on both the
  * host and the keys of the SDK pin set. The "*" key is the managed trust roots of a listed host with no pins of
  * its own, never a pattern. A listed host with no pins and no managed trust roots connects on OS trust with one
- * warning per host. A pin set that cannot be read (SDK failure or null) continues on OS trust with one error
- * log per process, and a domain with no pin list is a listed host with no pins. A pin mismatch fails the connection with
+ * warning per host. A pin set that cannot be read (SDK failure or null) fails the connection with
+ * SSLPeerUnverifiedException and an error log, and a domain with no pin list is a listed host with no pins. A pin mismatch fails the connection with
  * SSLPeerUnverifiedException, logged at error level without any pin.
  * <p>
  * The verifier is called directly with the certificate the fixture servers present, and on the wire through the

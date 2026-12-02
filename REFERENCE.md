@@ -36,7 +36,7 @@ Volley delivers each of these to your `Response.ErrorListener`. An `ApproovExcep
 
 An exception the Approov SDK throws while a request is processed fails that request with an `ApproovException`, whose cause is the SDK's exception. Its message is `Wrapped <exception class>: <exception message>`. This covers the token fetch, a secure string substitution, token binding and the configuration update.
 
-If the SDK cannot give the pins for a connection check, the connection continues on OS trust, which has already accepted it. This is logged once at error level.
+If the SDK cannot give the pins for a connection check, that is a pinning failure. The request fails with `SSLPeerUnverifiedException("Approov pinning: pins unavailable for <host>")`, with the SDK's exception as its cause. This is logged at error level.
 
 Secure string problems are handled like this:
 
@@ -200,7 +200,7 @@ RequestQueue queue = Volley.newRequestQueue(context, ApproovService.getBaseHttpS
 
 It never returns `null`, and it returns the same stack each time. Before `initialize` and in bypass mode, the stack sends requests without any Approov processing and without Approov pinning. Once `initialize` turns Approov on, the same stack protects requests, so a stack or a queue that you built earlier needs no replacement.
 
-A pin failure fails only that request. If the SDK cannot give the pins, the connection continues on OS trust and one error is logged.
+A pin failure fails only that request. If the SDK cannot give the pins, the connection check fails closed with `SSLPeerUnverifiedException` (`Approov pinning: pins unavailable for <host>`), with the SDK's exception as its cause.
 
 ## setServiceMutator
 Installs an `ApproovServiceMutator`, which receives callbacks from `ApproovService`. A service mutator lets you customize what the package does at key points in the configuration and attestation flows. See [service mutators](ADVANCED.md#service-mutators) for the hooks and examples.

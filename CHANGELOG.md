@@ -17,7 +17,7 @@ Entries marked **Breaking** need a source change. See [Upgrading from 3.5.x](REA
 - A WebSocket upgrade request is sent untouched, with no Approov token, secure strings or signature.
 - A request that is not `https`, which the SDK answers with `BAD_URL`, goes out as your app wrote it when the mutator lets it proceed. It gets no Approov token or trace header, secure string or signature.
 - Pins are matched against the certificate chain the platform validated. A pin matches the host without regard to case and with one trailing dot ignored.
-- If the SDK cannot supply the pins, connections continue on OS trust and one error is logged. See [connection validation](ADVANCED.md#connection-validation).
+- If the SDK cannot supply the pins, the connection fails with `SSLPeerUnverifiedException` and an error is logged. See [connection validation](ADVANCED.md#connection-validation).
 - Every `https` connection requests `Connection: close`, so that each request opens a new connection and the pins apply to it. A `Connection` header set by your request replaces it.
 - A failed token fetch only affects requests to your Approov API domains, the hosts in your pin set. Requests to other hosts are sent unchanged.
 - A failed secure string fetch no longer fails the request under the standard mutators. The substitution is skipped and the request proceeds. The status name replaces the placeholder, such as `X-Api-Key: REJECTED`. A value that is not a secure string key (`UNKNOWN_KEY`) is left as your app wrote it. See [secure strings](ADVANCED.md#secure-strings).
