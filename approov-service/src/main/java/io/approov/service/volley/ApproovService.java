@@ -90,7 +90,7 @@ public class ApproovService {
     private static String bindingHeader = null;
 
     // set of URL regexs that should be excluded from any Approov protection, mapped to the compiled Pattern
-    private static Map<String, Pattern> exclusionURLRegexs = null;
+    private static Map<String, Pattern> exclusionURLRegexs = new HashMap<>();
 
     // the headers subject to secure string substitution, mapped to their required prefix
     private static Map<String, String> substitutionHeaders = new HashMap<>();
@@ -562,7 +562,7 @@ public class ApproovService {
         approovTokenPrefix = null;
         approovTraceIDHeader = null;
         bindingHeader = null;
-        exclusionURLRegexs = null;
+        exclusionURLRegexs = new HashMap<>();
         substitutionHeaders = new HashMap<>();
         substitutionQueryParams = new HashMap<>();
         serviceMutator = ApproovServiceMutator.DEFAULT;
@@ -930,14 +930,12 @@ public class ApproovService {
      * @param urlRegex is the regular expression that will be compared against URLs to exclude them
      */
     public static synchronized void addExclusionURLRegex(String urlRegex) {
-        if (hurlStack != null) {
-            try {
-                Pattern pattern = Pattern.compile(urlRegex);
-                exclusionURLRegexs.put(urlRegex, pattern);
-                ApproovLog.d(TAG, "addExclusionURLRegex " + urlRegex);
-            } catch (PatternSyntaxException e) {
-                ApproovLog.e(TAG, "addExclusionURLRegex " + urlRegex + " error: " + e.getMessage());
-            }
+        try {
+            Pattern pattern = Pattern.compile(urlRegex);
+            exclusionURLRegexs.put(urlRegex, pattern);
+            ApproovLog.d(TAG, "addExclusionURLRegex " + urlRegex);
+        } catch (PatternSyntaxException e) {
+            ApproovLog.e(TAG, "addExclusionURLRegex " + urlRegex + " error: " + e.getMessage());
         }
     }
 
@@ -947,10 +945,8 @@ public class ApproovService {
      * @param urlRegex is the regular expression that will be compared against URLs to exclude them
      */
     public static synchronized void removeExclusionURLRegex(String urlRegex) {
-        if (hurlStack != null) {
-            ApproovLog.d(TAG, "removeExclusionURLRegex " + urlRegex);
-            exclusionURLRegexs.remove(urlRegex);
-        }
+        ApproovLog.d(TAG, "removeExclusionURLRegex " + urlRegex);
+        exclusionURLRegexs.remove(urlRegex);
     }
 
     /**

@@ -151,6 +151,18 @@ public class Contract370Test {
     }
 
     @Test
+    public void anExclusionAddedBeforeInitializeDoesNotThrowAndInitializeResetsIt() {
+        ApproovService.reset();
+        // configuration made before initialize is lost (SPECIFICATION 5.7(h)), but the call never throws (5.9)
+        ApproovService.addExclusionURLRegex("/excluded");
+        ApproovService.removeExclusionURLRegex("/other");
+        try (MockedStatic<Approov> approov = mockStatic(Approov.class)) {
+            ApproovService.initialize(context, "account-a");
+            assertTrue(ApproovService.getExclusionURLRegexs().isEmpty());
+        }
+    }
+
+    @Test
     public void anExclusionPatternThatCannotBeCompiledIsLoggedAndAddsNothing() throws Exception {
         try (MockedStatic<Approov> approov = mockStatic(Approov.class)) {
             ApproovService.initialize(context, "account-a");
