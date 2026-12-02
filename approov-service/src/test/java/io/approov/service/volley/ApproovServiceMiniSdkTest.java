@@ -39,8 +39,11 @@ public class ApproovServiceMiniSdkTest {
     @Before
     public void setUp() {
         context = ApplicationProvider.getApplicationContext();
+        // the mini-SDK and the layer are reset, so that each test starts as a new process does
         AttesterProxyController.reset();
-        ApproovService.initialize(context, validInitialConfig, "reinit-volley-tests");
+        AttesterProxyController.resetSdkForTesting();
+        ApproovService.reset();
+        ApproovService.initialize(context, validInitialConfig);
     }
 
     @After
@@ -74,7 +77,7 @@ public class ApproovServiceMiniSdkTest {
         reinitializeService(scenarioJson(uniqueCaseName("empty-config"),
             "\"protectedDomains\": [\"" + getTargetHost() + "\"]"));
         ApproovService.reset();
-        ApproovService.initialize(context, "", "reinit-empty-config");
+        ApproovService.initialize(context, "");
 
         assertTrue(ApproovService.isInitialized());
         assertFalse(ApproovService.isApproovEnabled());
@@ -91,7 +94,7 @@ public class ApproovServiceMiniSdkTest {
         reinitializeService(scenarioJson(uniqueCaseName("empty-then-valid"),
             "\"protectedDomains\": [\"" + getTargetHost() + "\"]"));
         ApproovService.reset();
-        ApproovService.initialize(context, "", "reinit-empty-config");
+        ApproovService.initialize(context, "");
 
         assertTrue(ApproovService.isInitialized());
         assertFalse(ApproovService.isApproovEnabled());
@@ -119,7 +122,7 @@ public class ApproovServiceMiniSdkTest {
         assertTrue(ApproovService.isApproovEnabled());
 
         // Reinitialize with an empty config (should be ignored)
-        ApproovService.initialize(context, "", "reinit-empty-config");
+        ApproovService.initialize(context, "");
         assertTrue(ApproovService.isInitialized());
         assertTrue(ApproovService.isApproovEnabled());
 
@@ -219,8 +222,10 @@ public class ApproovServiceMiniSdkTest {
         StringRequest request = new StringRequest(Request.Method.GET, getTargetURL(), null, null);
         JSONObject reply = executeRequest(request);
 
-        assertNull(getHeader(reply, "Approov-Token"));
-        assertNull(getHeader(reply, "Approov-TraceID"));
+        // NO_APPROOV_SERVICE proceeds as a failure status to a listed host, with an empty token header and
+        // the trace header
+        assertEquals("", getHeader(reply, "Approov-Token"));
+        assertNotNull(getHeader(reply, "Approov-TraceID"));
     }
 
     @Test
@@ -537,7 +542,9 @@ public class ApproovServiceMiniSdkTest {
         if (scenarioJson != null) {
             AttesterProxyController.loadScenarioJson(scenarioJson);
         }
-        ApproovService.initialize(context, validInitialConfig, "reinit");
+        AttesterProxyController.resetSdkForTesting();
+        ApproovService.reset();
+        ApproovService.initialize(context, validInitialConfig);
     }
 
     private void setDirective(String json) {

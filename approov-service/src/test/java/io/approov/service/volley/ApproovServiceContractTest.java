@@ -36,7 +36,7 @@ public class ApproovServiceContractTest {
     @Test
     public void initializeRestoresDefaultHeadersTraceIdAndFallbackConfiguration() {
         try (MockedStatic<Approov> approov = mockStatic(Approov.class)) {
-            assertNull(ApproovService.getBaseHttpStack());
+            assertNotNull(ApproovService.getBaseHttpStack());
 
             ApproovTestSupport.initializeApproovService(approov);
             BaseHttpStack baseHttpStack = ApproovService.getBaseHttpStack();
@@ -48,7 +48,7 @@ public class ApproovServiceContractTest {
             assertNotNull(baseHttpStack);
             assertTrue(baseHttpStack instanceof ApproovHurlStack);
 
-            ApproovService.setApproovTraceIDHeader(null);
+            ApproovService.setTraceIDHeader(null);
             ApproovService.setUseApproovStatusIfNoToken(true);
 
             assertNull(ApproovTestSupport.getStaticField("approovTraceIDHeader", String.class));
@@ -65,7 +65,7 @@ public class ApproovServiceContractTest {
             ApproovService.initialize(context, "config-a");
             ApproovService.initialize(context, "config-a");
 
-            // Both calls succeed and the stack is always available (new instance per call).
+            // Both calls succeed and the stack is always available (one instance).
             assertNotNull(ApproovService.getBaseHttpStack());
             // SDK is called on each service-layer initialize (state is committed after SDK success).
             approov.verify(() -> Approov.initialize(context, "config-a", "auto", null),
@@ -98,14 +98,16 @@ public class ApproovServiceContractTest {
         try (MockedStatic<Approov> approov = mockStatic(Approov.class)) {
             Context context = ApproovTestSupport.mockContext();
             // SDK returns false when another service layer has already initialized with the same config.
-            approov.when(() -> Approov.initialize(context, "config-a", "auto", "reinit-tests"))
+            approov.when(() -> Approov.initialize(context, "config-a", "auto", "options:test"))
                     .thenReturn(false);
 
-            ApproovService.initialize(context, "config-a", "reinit-tests");
+            ApproovService.initialize(context, "config-a", "options:test");
 
             assertNotNull(ApproovService.getBaseHttpStack());
             assertTrue(ApproovTestSupport.getStaticField("isInitialized", Boolean.class));
-            assertEquals("config-a", ApproovTestSupport.getStaticField("configString", String.class));
+            assertTrue(ApproovTestSupport.getStaticField("approovProtectionEnabled", Boolean.class));
+            // the comment reaches the SDK unchanged
+            approov.verify(() -> Approov.initialize(context, "config-a", "auto", "options:test"));
             approov.verify(() -> Approov.setUserProperty("approov-service-volley/" + BuildConfig.APPROOV_SERVICE_VERSION));
         }
     }
@@ -117,18 +119,18 @@ public class ApproovServiceContractTest {
             ApproovService.initialize(context, "config-a");
             assertNotNull(ApproovService.getBaseHttpStack());
 
-            approov.when(() -> Approov.initialize(context, "config-a", "auto", "reinit-bad"))
+            approov.when(() -> Approov.initialize(context, "config-a", "auto", "options:test"))
                     .thenThrow(new IllegalArgumentException("bad config"));
 
             IllegalArgumentException error = assertThrows(
                     IllegalArgumentException.class,
-                    () -> ApproovService.initialize(context, "config-a", "reinit-bad"));
+                    () -> ApproovService.initialize(context, "config-a", "options:test"));
 
             assertEquals("bad config", error.getMessage());
             // Per TESTING_REQUIREMENTS §17-18: failure preserves the prior operating state.
             assertNotNull(ApproovService.getBaseHttpStack());
             assertTrue(ApproovTestSupport.getStaticField("isInitialized", Boolean.class));
-            assertEquals("config-a", ApproovTestSupport.getStaticField("configString", String.class));
+            assertTrue(ApproovTestSupport.getStaticField("approovProtectionEnabled", Boolean.class));
         }
     }
 
@@ -211,7 +213,7 @@ public class ApproovServiceContractTest {
 
     @Test
     public void getApproovTokenHeaderValueOrStatusUsesConfiguredPrefixWithFallbackStatusWhenTokenMissing() {
-        ApproovService.setApproovHeader("Approov-Token", "Bearer ");
+        ApproovService.setTokenHeader("Approov-Token", "Bearer ");
         Approov.TokenFetchResult failureResult = ApproovTestSupport.tokenResult(
                 Approov.TokenFetchStatus.MITM_DETECTED,
                 "",
